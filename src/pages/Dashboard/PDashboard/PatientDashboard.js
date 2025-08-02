@@ -61,9 +61,10 @@ const doctorsData = [
 // Main Component - เหมือน DoctorDashboard
 const PatientDashboard = ({ 
   currentUser, 
-  setCurrentPage,      // ← ใช้ setCurrentPage จาก App.js
+  setCurrentPage,
   setCurrentDoctorId, 
-  setChatType 
+  setChatType,
+  analysisImages, // <-- เพิ่ม props analysisImages ที่รับมาจาก App.js
 }) => {
   const patient = currentUser || patientData;
 
@@ -80,9 +81,9 @@ const PatientDashboard = ({
           </div>
           <div className="pd-right-column">
             <UpcomingAppointments appointments={appointmentsData} />
-            <SkinAnalysisSystem setCurrentPage={setCurrentPage} /> {/* ← ส่ง setCurrentPage จาก App.js */}
+            <SkinAnalysisSystem setCurrentPage={setCurrentPage} />
             <div className="pd-analysis-section">
-              <MyAnalysisResults />
+              <MyAnalysisResults analysisImages={analysisImages} /> {/* <-- ส่ง analysisImages ต่อไปให้ MyAnalysisResults */}
               <SkinModel3D />
             </div>
             <DoctorNotes />

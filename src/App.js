@@ -8,9 +8,7 @@ import Services from './pages/Services';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import RoleSelection from './components/RoleSelection';
-// import CodeVerification from './components/CodeVerification'; // คอมเมนต์หรือลบทิ้ง เพราะเราจะรวมมันแล้ว
-// import CreateAccount from './components/CreateAccount'; // คอมเมนต์หรือลบทิ้ง เพราะเราจะรวมมันแล้ว
-import ClaimAndCreateAccount from './components/ClaimAndCreateAccount'; // ตัวที่เราสร้างขึ้นมาใหม่
+import ClaimAndCreateAccount from './components/ClaimAndCreateAccount';
 import FillDoctorForm from './pages/FillDoctorForm';
 import FillUserForm from './pages/FillUserForm';
 import PatientDashboard from './pages/Dashboard/PDashboard/PatientDashboard';
@@ -26,15 +24,14 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [currentDoctorId, setCurrentDoctorId] = useState(null);
   const [chatType, setChatType] = useState('patient');
+  const [analysisImages, setAnalysisImages] = useState([]); // <-- State ที่จะเก็บรูปภาพ
 
-  // ข้อมูลที่เพิ่มเข้ามา: ฐานข้อมูลคนไข้จำลอง
   const [patientsDatabase, setPatientsDatabase] = useState([
     { id: 'P001', name: 'John Doe', claimCode: 'A7J25', isClaimed: false },
     { id: 'P002', name: 'Jane Smith', claimCode: 'B8K36', isClaimed: true, email: 'jane.s@email.com' },
     { id: 'P003', name: 'Peter Jones', claimCode: 'C9L47', isClaimed: false },
   ]);
 
-  // ข้อมูลที่เพิ่มเข้ามา: ฟังก์ชันสำหรับอัปเดตฐานข้อมูล
   const handleAccountClaimed = (updatedPatient) => {
     setPatientsDatabase(patientsDatabase.map(p => 
       p.id === updatedPatient.id ? updatedPatient : p
@@ -44,6 +41,21 @@ function App() {
     ));
   };
   
+  // *** ส่วนที่เพิ่มเข้ามาใหม่ ***
+  // สร้างฟังก์ชันนี้ขึ้นมาใหม่เพื่อรับข้อมูลรูปภาพจาก CameraPage
+  const handleSessionComplete = (images) => {
+    console.log('ได้รับรูปจาก CameraPage แล้ว:', images);
+    setAnalysisImages(images); // อัปเดต state analysisImages ใน App.js
+    
+    // เปลี่ยนหน้าไป Dashboard ที่ถูกต้อง
+    if (currentUser && currentUser.role === 1) { // 1 คือ Doctor
+      setCurrentPage('doctor-dashboard');
+    } else { // หรือเป็น Patient
+      setCurrentPage('patient-dashboard');
+    }
+  };
+  // *** สิ้นสุดส่วนที่เพิ่มเข้ามาใหม่ ***
+
   const renderPage = () => {
     switch(currentPage) {
       case 'home': return <HomePage setCurrentPage={setCurrentPage} />;
@@ -53,7 +65,6 @@ function App() {
       case 'login': return <Login setCurrentPage={setCurrentPage} setCurrentUser={setCurrentUser} />;
       case 'register': return <Register setCurrentPage={setCurrentPage} />;
       case 'role-selection': return <RoleSelection setCurrentPage={setCurrentPage} />;
-      // เราจะใช้ Component ใหม่ที่เราสร้างขึ้นมาแทน 2 อันนี้
       case 'claim-and-create-account':
         return (
           <ClaimAndCreateAccount
@@ -70,6 +81,7 @@ function App() {
           setCurrentDoctorId={setCurrentDoctorId}
           setChatType={setChatType}
           currentUser={currentUser}
+          analysisImages={analysisImages} // <-- ส่ง analysisImages ไป
         />
       );
       case 'doctor-dashboard': return (
@@ -77,9 +89,16 @@ function App() {
           setCurrentPage={setCurrentPage}
           setChatType={setChatType}
           currentUser={currentUser}
+          analysisImages={analysisImages} // <-- ส่ง analysisImages ไป
         />
       );
-      case 'camera': return <CameraPage />;
+      case 'camera': return (
+        <CameraPage
+          setCurrentPage={setCurrentPage}
+          currentUser={currentUser}
+          onSessionComplete={handleSessionComplete} // <-- ส่งฟังก์ชันนี้ไป
+        />
+      );
       case 'patient-history': return <History />;
       case 'patient-profile': return <PersonalInformation />;
       case 'patient-calendar': return <Calendar />;
@@ -88,10 +107,9 @@ function App() {
     }
   };
 
-  
   const showHeaderFooter = currentPage !== 'patient-dashboard' &&
-                           currentPage !== 'doctor-dashboard' &&
-                           currentPage !== 'camera';
+                          currentPage !== 'doctor-dashboard' &&
+                          currentPage !== 'camera';
 
   return (
     <div className="app">

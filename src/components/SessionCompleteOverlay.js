@@ -16,27 +16,20 @@ const SessionCompleteOverlay = ({
           ได้รับภาพทั้งหมด {capturedImages.length} ท่า
         </div>
 
+        {/* *** ส่วนที่แก้ไข: ใช้ index เป็น key เพื่อให้ไม่ซ้ำกัน *** */}
         <div className="captured-images-preview">
-          {capturedImages.map((img, index) => (
-            <div
-              key={`captured-${img.id}-${img.timestamp}`}
-              className="preview-image-container"
-            >
+          {capturedImages.map((imgData, index) => (
+            <div key={index} className="preview-image-container">
               <img
-                src={img.image}
-                alt={`Pose ${index + 1}`}
+                src={imgData.image}
+                alt={imgData.pose}
                 className="preview-image"
-                onError={(e) => {
-                  console.error("Error loading image:", e);
-                  e.target.style.display = "none";
-                }}
               />
-              <div className="preview-label">
-                {index + 1}. {img.pose}
-              </div>
+              <p className="preview-label">{imgData.pose}</p>
             </div>
           ))}
         </div>
+        {/* *** สิ้นสุดส่วนที่แก้ไข *** */}
 
         <div className="session-actions">
           <button

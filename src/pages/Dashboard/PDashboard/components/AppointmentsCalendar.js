@@ -7,14 +7,18 @@ const AppointmentsCalendar = () => (
       <span className="pd-calendar-month">January 2025</span>
     </div>
     <div className="pd-calendar-grid">
-      {["S", "M", "T", "W", "T", "F", "S"].map((day) => (
-        <div key={day} className="pd-calendar-day-name">
+      {/* แก้ปัญหา key ซ้ำ: ใช้ index เป็น key แทน day */}
+      {["S", "M", "T", "W", "T", "F", "S"].map((day, index) => (
+        <div key={index} className="pd-calendar-day-name">
           {day}
         </div>
       ))}
+      
+      {/* เพิ่มช่องว่างให้ตรงกับปฏิทินจริง (ม.ค. 2025 วันที่ 1 คือวันพุธ) */}
       <div />
       <div />
       <div />
+
       {Array.from({ length: 31 }, (_, i) => i + 1).map((date) => (
         <div
           key={date}

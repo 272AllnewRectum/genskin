@@ -1,12 +1,18 @@
 import React from "react";
 
-const BackButton = ({ onClick, setCurrentPage, currentUser }) => {
-
+const BackButton = ({ onClick, setCurrentPage, currentUser, stopCamera }) => {
   const handleClick = () => {
+    // 1. ปิดกล้องก่อนเลย
+    if (typeof stopCamera === 'function') {
+      stopCamera();
+    }
+
+    // 2. ถ้ามี onClick พิเศษที่ส่งมา ก็เรียกใช้
     if (onClick) {
       onClick();
     }
 
+    // 3. แล้วค่อยเปลี่ยนหน้าตาม role ของผู้ใช้
     if (typeof setCurrentPage === 'function') {
       if (currentUser && currentUser.role === 1) {
         setCurrentPage('doctor-dashboard'); // ไปหน้าหมอ

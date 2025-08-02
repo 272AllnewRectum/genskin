@@ -11,12 +11,13 @@ import ScanFrame from "../components/ScanFrame";
 import CameraStatus from "../components/CameraStatus";
 import LoadingIndicator from "../components/LoadingIndicator";
 
-function CameraPage({ setCurrentPage, currentUser }) {
+function CameraPage({ setCurrentPage, currentUser, onSessionComplete }) {
   // Refs
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const countdownIntervalRef = useRef(null);
   const stableTimeoutRef = useRef(null);
+  const animationFrameIdRef = useRef(null);
 
   // State
   const [isCameraOn, setIsCameraOn] = useState(false);
@@ -24,7 +25,7 @@ function CameraPage({ setCurrentPage, currentUser }) {
   const [faceDetected, setFaceDetected] = useState(false);
   const [direction, setDirection] = useState("");
   const [isPageVisible, setIsPageVisible] = useState(true);
-  const [faceInFrame, setFaceInFrame] = useState(false); // รวมเงื่อนไขตำแหน่งและท่าทางที่ถูกต้องแล้ว
+  const [faceInFrame, setFaceInFrame] = useState(false);
   const [isModelLoaded, setIsModelLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [lightingCondition, setLightingCondition] = useState("good");
@@ -167,6 +168,10 @@ function CameraPage({ setCurrentPage, currentUser }) {
   };
 
   const detectLighting = (video) => {
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      return "good";
+    }
+
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d");
     canvas.width = video.videoWidth;
@@ -191,6 +196,7 @@ function CameraPage({ setCurrentPage, currentUser }) {
   };
 
   const startCamera = async () => {
+    if (stream) return;
     try {
       const newStream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -233,6 +239,7 @@ function CameraPage({ setCurrentPage, currentUser }) {
   const captureImage = () => {
     if (!videoRef.current || !canvasRef.current || isCapturing) return;
     setIsCapturing(true);
+    cancelCountdown();
 
     const video = videoRef.current;
     const canvas = document.createElement("canvas");
@@ -249,14 +256,14 @@ function CameraPage({ setCurrentPage, currentUser }) {
       timestamp: Date.now(),
     };
 
-    stopCamera();
-
     setCapturedImages((prev) => {
       const filtered = prev.filter((img) => img.id !== currentPose);
       return [...filtered, newImage];
     });
+
     setCapturedImage(imageDataURL);
     setShowCapturedImage(true);
+    
     console.log(
       `Captured image for pose ${currentPose}: ${poseInstructions[currentPose]}`
     );
@@ -269,12 +276,9 @@ function CameraPage({ setCurrentPage, currentUser }) {
         const nextPose = currentPose + 1;
         setCurrentPose(nextPose);
         resetStatesForNextPose();
-        startCamera();
       } else {
-        // แก้ไขส่วนนี้ให้แสดง SessionCompleteOverlay
         console.log("All poses completed, showing session complete");
         setIsSessionComplete(true);
-        // ไม่ต้องเรียก stopCamera ซ้ำ
       }
       setIsCapturing(false);
     }, 1500);
@@ -337,7 +341,7 @@ function CameraPage({ setCurrentPage, currentUser }) {
 
   const goHome = () => {
     stopCamera();
-    setCurrentPage("Home");
+    onSessionComplete(capturedImages);
   };
 
   // Effects
@@ -364,14 +368,10 @@ function CameraPage({ setCurrentPage, currentUser }) {
       setIsPageVisible(!document.hidden);
     };
     const handleBeforeUnload = () => {
-      if (stream) {
-        stream.getTracks().forEach((track) => track.stop());
-      }
+      stopCamera();
     };
     const handlePageHide = () => {
-      if (stream) {
-        stream.getTracks().forEach((track) => track.stop());
-      }
+      stopCamera();
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("beforeunload", handleBeforeUnload);
@@ -381,75 +381,64 @@ function CameraPage({ setCurrentPage, currentUser }) {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("pagehide", handlePageHide);
     };
-  }, [stream]);
+  }, []);
 
   useEffect(() => {
-    if (isPageVisible && isModelLoaded) {
-      startCamera();
-    } else {
-      stopCamera();
-    }
-  }, [isPageVisible, isModelLoaded]);
+    const runFaceDetection = async () => {
+        if (
+            videoRef.current &&
+            canvasRef.current &&
+            videoRef.current.readyState === 4 &&
+            !isCapturing &&
+            !showCapturedImage &&
+            !isSessionComplete
+        ) {
+            const video = videoRef.current;
+            const canvas = canvasRef.current;
+            const displaySize = {
+                width: video.videoWidth,
+                height: video.videoHeight,
+            };
+            faceapi.matchDimensions(canvas, displaySize);
+            
+            const detections = await faceapi
+                .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+                .withFaceLandmarks()
+                .withFaceDescriptors();
 
-  useEffect(() => {
-    let animationId;
-    const detectFaces = async () => {
-      if (
-        videoRef.current &&
-        canvasRef.current &&
-        isCameraOn &&
-        isPageVisible &&
-        isModelLoaded &&
-        videoRef.current.readyState === 4 &&
-        !isSessionComplete &&
-        !showCapturedImage
-      ) {
-        const video = videoRef.current;
-        const canvas = canvasRef.current;
-        const displaySize = {
-          width: video.videoWidth,
-          height: video.videoHeight,
-        };
-        faceapi.matchDimensions(canvas, displaySize);
-        try {
-          const detections = await faceapi
-            .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
-            .withFaceLandmarks()
-            .withFaceDescriptors();
-          const resizedDetections = faceapi.resizeResults(
-            detections,
-            displaySize
-          );
-          canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+            const resizedDetections = faceapi.resizeResults(
+                detections,
+                displaySize
+            );
 
-          setLightingCondition(detectLighting(video));
-          processFaceDetections(resizedDetections, displaySize);
-        } catch (error) {
-          console.error("Face detection error:", error);
+            canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+
+            setLightingCondition(detectLighting(video));
+            processFaceDetections(resizedDetections, displaySize);
         }
-      }
-      if (!isSessionComplete && isCameraOn && !showCapturedImage) {
-        animationId = requestAnimationFrame(detectFaces);
-      }
+        if (!isCapturing && !showCapturedImage && !isSessionComplete && isCameraOn) {
+            animationFrameIdRef.current = requestAnimationFrame(runFaceDetection);
+        }
     };
-    if (isCameraOn && isModelLoaded && !isSessionComplete && !showCapturedImage) {
-      detectFaces();
-    }
-    return () => {
-      if (animationId) {
-        cancelAnimationFrame(animationId);
-      }
-    };
-  }, [
-    isCameraOn,
-    isPageVisible,
-    isModelLoaded,
-    isSessionComplete,
-    showCapturedImage, // เพิ่ม showCapturedImage เข้ามา
-    currentPose,
-    lightingCondition,
-  ]);
 
+    if (isPageVisible && isModelLoaded && !isCapturing && !showCapturedImage && !isSessionComplete) {
+      startCamera();
+      animationFrameIdRef.current = requestAnimationFrame(runFaceDetection);
+    } else {
+        stopCamera();
+        if (animationFrameIdRef.current) {
+            cancelAnimationFrame(animationFrameIdRef.current);
+            animationFrameIdRef.current = null;
+        }
+    }
+
+    return () => {
+        if (animationFrameIdRef.current) {
+            cancelAnimationFrame(animationFrameIdRef.current);
+        }
+    };
+  }, [isPageVisible, isModelLoaded, isCapturing, showCapturedImage, isSessionComplete, currentPose, lightingCondition, isCameraOn]);
+  
   useEffect(() => {
     if (isSessionComplete || isCapturing) return;
     const isReadyForCapture = faceInFrame && lightingCondition === "good";
@@ -483,9 +472,10 @@ function CameraPage({ setCurrentPage, currentUser }) {
     isSessionComplete,
     currentPose,
   ]);
-
+  
   useEffect(() => {
     return () => {
+      stopCamera();
       cancelCountdown();
     };
   }, []);
@@ -497,14 +487,14 @@ function CameraPage({ setCurrentPage, currentUser }) {
   return (
     <div className="camera-container">
       <BackButton
-        onClick={goHome}
         setCurrentPage={setCurrentPage}
         currentUser={currentUser}
+        stopCamera={stopCamera}
       />
       <video ref={videoRef} autoPlay playsInline muted className="camera-video" />
       <canvas ref={canvasRef} className="camera-canvas" />
 
-      {faceDetected && !isSessionComplete && !showCapturedImage && (
+      {faceDetected && !isSessionComplete && (
         <div
           className="nose-target"
           style={{
@@ -538,7 +528,7 @@ function CameraPage({ setCurrentPage, currentUser }) {
         </div>
       )}
 
-      {faceDetected && nosePosition.x > 0 && !isSessionComplete && !showCapturedImage && (
+      {faceDetected && nosePosition.x > 0 && !isSessionComplete && (
         <div
           className="nose-indicator"
           style={{
@@ -604,6 +594,7 @@ function CameraPage({ setCurrentPage, currentUser }) {
           poseInstructions={poseInstructions}
         />
       )}
+
       {isSessionComplete && (
         <SessionCompleteOverlay
           capturedImages={capturedImages}
